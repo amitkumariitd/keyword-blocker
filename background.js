@@ -105,7 +105,10 @@ async function closeOpenTabs(active) {
       await chrome.tabs.create({ windowId });
     }
   }
-  await chrome.tabs.remove(doomed.map((tab) => tab.id));
+  // Not awaited: a page that asks "Leave site?" keeps Chrome from
+  // finishing the close until the user answers, and waiting here would
+  // hold up every change and check queued behind this one.
+  chrome.tabs.remove(doomed.map((tab) => tab.id)).catch(() => {});
 }
 
 async function addKeyword({ text, regex }) {
@@ -180,7 +183,8 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
 // Chrome's rules only see pages fetched from the network. A site can also
 // show a page from its own offline copy (x.com does), or change its
 // address without loading a new page. Any tab whose address changes to a
-// blocked one is sent to the blocked page here.
+// blocked one is sent to the blocked page here. The check only reads the
+// list, so it runs at once rather than waiting behind queued changes.
 async function blockTabIfListed(tabId, address) {
   const active = activeKeywords(await loadState(), Date.now());
   const keyword = keywordBlocking(active, address);
@@ -191,7 +195,7 @@ async function blockTabIfListed(tabId, address) {
 
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (isWebAddress(change.url)) {
-    enqueue(() => blockTabIfListed(tabId, change.url)).catch(() => {});
+    blockTabIfListed(tabId, change.url).catch(() => {});
   }
 });
 
