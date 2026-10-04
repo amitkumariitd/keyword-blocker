@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Keyword Blocker",
+  "version": "1.0.0",
+  "description": "Block sites by keyword, with timed pauses.",
+  "permissions": ["storage", "alarms", "declarativeNetRequest"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Keyword Blocker" },
+  "web_accessible_resources": [
+    { "resources": ["blocked.html"], "matches": ["<all_urls>"] }
+  ]
+}

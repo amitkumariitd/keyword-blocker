@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Keyword Blocker</h1>
+  </header>
+
+  <form id="add-form" autocomplete="off">
+    <input id="keyword" placeholder="reddit.com" aria-label="Keyword">
+    <button type="submit">Add</button>
+  </form>
+  <label class="regex-toggle">
+    <input type="checkbox" id="regex"> Treat as a regex pattern
+  </label>
+  <p id="error" class="error" hidden></p>
+
+  <section id="pause-all" class="pause-all"></section>
+
+  <h2>Blocked keywords</h2>
+  <ul id="list"></ul>
+  <p id="empty" class="empty" hidden>Add a site or word above to start blocking it.</p>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
