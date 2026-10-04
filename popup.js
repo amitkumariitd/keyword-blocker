@@ -10,6 +10,7 @@ const ICONS = {
 const PAUSE_CHOICES = [
   { label: "2 min", minutes: 2 },
   { label: "5 min", minutes: 5 },
+  { label: "1 hour", minutes: 60 },
   { label: "Until I resume", minutes: FOREVER },
 ];
 
@@ -109,6 +110,7 @@ function renderPauseAll() {
   box.append(
     button("2m", () => send({ type: "pauseAll", minutes: 2 })),
     button("5m", () => send({ type: "pauseAll", minutes: 5 })),
+    button("1h", () => send({ type: "pauseAll", minutes: 60 })),
     button("Off", () => send({ type: "pauseAll", minutes: FOREVER })),
   );
 }

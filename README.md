@@ -1,7 +1,7 @@
 # Keyword Blocker
 
 Blocks sites by keyword. Each keyword can be paused for 2 minutes,
-5 minutes, or until you resume it. "Pause all" does the same for
+5 minutes, 1 hour, or until you resume it. "Pause all" does the same for
 everything at once.
 
 ## Install

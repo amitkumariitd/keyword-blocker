@@ -55,6 +55,8 @@ test("pause timing", () => {
   assert.strictEqual(s.pauseEnd(0, now), 0);
   assert.strictEqual(s.formatLeft(now + 102_000, now), "1:42");
   assert.strictEqual(s.formatLeft(now - 5, now), "0:00");
+  assert.strictEqual(s.formatLeft(s.pauseEnd(60, now), now), "1:00:00");
+  assert.strictEqual(s.formatLeft(now + 3599_000, now), "59:59");
 });
 
 test("block this site uses the site name without www", () => {

@@ -24,6 +24,7 @@ document.title = `Blocked: ${keyword}`;
 const choices = [
   { label: "Pause 2 min", minutes: 2 },
   { label: "Pause 5 min", minutes: 5 },
+  { label: "Pause 1 hour", minutes: 60 },
   { label: "Pause until I resume", minutes: FOREVER },
 ];
 
