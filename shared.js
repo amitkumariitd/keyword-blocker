@@ -34,6 +34,20 @@ function keywordToRegex(keyword) {
   return `^.*${escapeRegex(keyword.text)}.*$`;
 }
 
+// The keyword to add for "Block this site": the site's name without a
+// leading "www.", so the whole site and its subdomains are blocked.
+// Returns "" for pages that are not ordinary websites (chrome://, files).
+function siteFromUrl(address) {
+  let url;
+  try {
+    url = new URL(address);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  return url.hostname.toLowerCase().replace(/^www\./, "");
+}
+
 // "1:42" for the time left on a timed pause.
 function formatLeft(pausedUntil, now = Date.now()) {
   const seconds = Math.max(0, Math.ceil((pausedUntil - now) / 1000));
@@ -44,6 +58,6 @@ function formatLeft(pausedUntil, now = Date.now()) {
 if (typeof module !== "undefined") {
   module.exports = {
     FOREVER, isPaused, pauseEnd, looksLikeDomain, keywordToRegex,
-    formatLeft,
+    siteFromUrl, formatLeft,
   };
 }

@@ -64,6 +64,10 @@ button:hover { background: var(--surface); }
 .regex-toggle { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .error { color: var(--danger); margin: 6px 0 0; font-size: 12px; }
 
+.current-site { margin-top: 10px; }
+.current-site button { width: 100%; text-align: left; }
+.current-site .note { color: var(--muted); font-size: 12px; margin: 0; }
+
 .pause-all {
   display: flex;
   align-items: center;

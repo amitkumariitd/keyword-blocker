@@ -18,15 +18,19 @@ const els = {
   keyword: document.getElementById("keyword"),
   regex: document.getElementById("regex"),
   error: document.getElementById("error"),
+  currentSite: document.getElementById("current-site"),
   pauseAll: document.getElementById("pause-all"),
   list: document.getElementById("list"),
   empty: document.getElementById("empty"),
 };
 
 let state = { keywords: [], pauseAllUntil: 0 };
-// The keyword whose pause choices are showing; kept across re-renders so
-// the once-a-second countdown refresh does not close the menu.
+// The keyword whose pause choices are showing; kept across redraws so the
+// menu stays open when the list changes.
 let openMenu = null;
+// The site in the tab the popup was opened over; "" on pages that are not
+// ordinary websites, where there is nothing to block.
+let currentSite = "";
 
 async function send(message) {
   const result = await chrome.runtime.sendMessage(message);
@@ -61,6 +65,34 @@ function pausedLabel(pausedUntil) {
   return `${formatLeft(pausedUntil)} left`;
 }
 
+// Marks an element as a countdown so the once-a-second tick can update
+// its text without redrawing the buttons around it.
+function showCountdown(el, pausedUntil, prefix = "") {
+  el.dataset.until = pausedUntil;
+  el.dataset.prefix = prefix;
+  el.textContent = prefix + pausedLabel(pausedUntil);
+}
+
+function renderCurrentSite() {
+  const box = els.currentSite;
+  box.hidden = !currentSite;
+  if (!currentSite) return;
+
+  const listed = state.keywords.some((k) => !k.regex && k.text === currentSite);
+  if (listed) {
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = `${currentSite} is in your list.`;
+    box.replaceChildren(note);
+    return;
+  }
+  box.replaceChildren(button(`Block ${currentSite}`, async () => {
+    const result = await send({ type: "add", text: currentSite, regex: false });
+    // The tab behind the popup has just been closed.
+    if (result && result.ok) window.close();
+  }));
+}
+
 function renderPauseAll() {
   const box = els.pauseAll;
   box.replaceChildren();
@@ -69,7 +101,7 @@ function renderPauseAll() {
   box.append(label);
 
   if (isPaused(state.pauseAllUntil)) {
-    label.textContent = `Everything paused · ${pausedLabel(state.pauseAllUntil)}`;
+    showCountdown(label, state.pauseAllUntil, "Everything paused · ");
     box.append(button("Resume", () => send({ type: "pauseAll", minutes: 0 })));
     return;
   }
@@ -103,7 +135,7 @@ function renderRow(keyword) {
   if (paused) {
     const pill = document.createElement("span");
     pill.className = "pill";
-    pill.textContent = pausedLabel(keyword.pausedUntil);
+    showCountdown(pill, keyword.pausedUntil);
     row.append(pill, iconButton("resume", "Remove pause", () =>
       send({ type: "pause", text: keyword.text, minutes: 0 })));
   } else {
@@ -132,14 +164,43 @@ function renderRow(keyword) {
   return items;
 }
 
+// Which pauses are in force; the list is redrawn only when this changes.
+function pausedKey() {
+  return [state.pauseAllUntil, ...state.keywords.map((k) => k.pausedUntil)]
+    .map((until) => isPaused(until)).join();
+}
+
+let drawnKey = "";
+
 function render() {
+  renderCurrentSite();
   renderPauseAll();
   els.list.replaceChildren(...state.keywords.flatMap(renderRow));
   els.empty.hidden = state.keywords.length > 0;
+  drawnKey = pausedKey();
+}
+
+// Moves the countdowns on. Redrawing everything each second would swallow
+// any click that lands mid-redraw, so the buttons are redrawn only when a
+// pause runs out.
+function tick() {
+  if (pausedKey() !== drawnKey) {
+    render();
+    return;
+  }
+  for (const el of document.querySelectorAll("[data-until]")) {
+    el.textContent = el.dataset.prefix + pausedLabel(Number(el.dataset.until));
+  }
 }
 
 async function load() {
   state = await chrome.storage.local.get({ keywords: [], pauseAllUntil: 0 });
+  render();
+}
+
+async function loadCurrentSite() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  currentSite = tab ? siteFromUrl(tab.url || "") : "";
   render();
 }
 
@@ -159,7 +220,7 @@ els.form.addEventListener("submit", async (event) => {
 els.keyword.addEventListener("input", () => showError(""));
 
 chrome.storage.onChanged.addListener(load);
-// Keeps the countdowns moving; a pause that runs out flips its row back.
-setInterval(render, 1000);
+setInterval(tick, 1000);
 load();
+loadCurrentSite();
 els.keyword.focus();

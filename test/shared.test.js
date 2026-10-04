@@ -56,3 +56,12 @@ test("pause timing", () => {
   assert.strictEqual(s.formatLeft(now + 102_000, now), "1:42");
   assert.strictEqual(s.formatLeft(now - 5, now), "0:00");
 });
+
+test("block this site uses the site name without www", () => {
+  assert.strictEqual(s.siteFromUrl("https://www.quora.com/topic?x=1"), "quora.com");
+  assert.strictEqual(s.siteFromUrl("https://Mobile.X.com/home"), "mobile.x.com");
+  assert.strictEqual(s.siteFromUrl("http://127.0.0.1:8080/a"), "127.0.0.1");
+  assert.strictEqual(s.siteFromUrl("chrome://extensions"), "");
+  assert.strictEqual(s.siteFromUrl("chrome-extension://abc/blocked.html"), "");
+  assert.strictEqual(s.siteFromUrl("not a url"), "");
+});

@@ -56,7 +56,7 @@ async function applyRules() {
   });
 
   await scheduleNextResume(state, now);
-  await blockOpenTabs(active);
+  await closeOpenTabs(active);
 }
 
 // Wakes the worker when the soonest timed pause ends. Pauses with no end
@@ -71,28 +71,41 @@ async function scheduleNextResume({ keywords, pauseAllUntil }, now) {
   await chrome.alarms.create(RESUME_ALARM, { when: Math.min(...ends) });
 }
 
-// Chrome's rules only stop new page loads. Tabs already open on a blocked
-// site (a pause just ended, or a keyword was just added) are sent to the
-// blocked page here.
-async function blockOpenTabs(active) {
-  if (active.length === 0) return;
-  const matchers = active.map((keyword) => {
-    try {
-      return { keyword, re: new RegExp(keywordToRegex(keyword), "i") };
-    } catch {
-      return null;
-    }
-  }).filter(Boolean);
+function isWebAddress(address) {
+  return /^https?:\/\//i.test(address || "");
+}
 
+// The first active keyword that blocks this address, or null. Only web
+// addresses are checked, so the blocked page itself is never blocked.
+function keywordBlocking(active, address) {
+  if (!isWebAddress(address)) return null;
+  return active.find((keyword) => {
+    try {
+      return new RegExp(keywordToRegex(keyword), "i").test(address);
+    } catch {
+      return false;
+    }
+  }) || null;
+}
+
+// Chrome's rules only stop new page loads. Tabs already open on a blocked
+// site (a keyword was just added, or a pause just ended) are closed here.
+async function closeOpenTabs(active) {
+  if (active.length === 0) return;
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
-  for (const tab of tabs) {
-    const hit = matchers.find((m) => m.re.test(tab.url));
-    if (hit) {
-      await chrome.tabs.update(tab.id, {
-        url: blockedPageFor(hit.keyword, tab.url),
-      });
+  const doomed = tabs.filter((tab) => keywordBlocking(active, tab.url));
+  if (doomed.length === 0) return;
+
+  // Closing every tab in a window would close the window too, so such a
+  // window first gets a new empty tab to stay open with.
+  const windowIds = new Set(doomed.map((tab) => tab.windowId));
+  for (const windowId of windowIds) {
+    const all = await chrome.tabs.query({ windowId });
+    if (all.every((tab) => doomed.some((d) => d.id === tab.id))) {
+      await chrome.tabs.create({ windowId });
     }
   }
+  await chrome.tabs.remove(doomed.map((tab) => tab.id));
 }
 
 async function addKeyword({ text, regex }) {
@@ -162,6 +175,24 @@ chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     (error) => reply({ ok: false, error: error.message }),
   );
   return true;
+});
+
+// Chrome's rules only see pages fetched from the network. A site can also
+// show a page from its own offline copy (x.com does), or change its
+// address without loading a new page. Any tab whose address changes to a
+// blocked one is sent to the blocked page here.
+async function blockTabIfListed(tabId, address) {
+  const active = activeKeywords(await loadState(), Date.now());
+  const keyword = keywordBlocking(active, address);
+  if (keyword) {
+    await chrome.tabs.update(tabId, { url: blockedPageFor(keyword, address) });
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (isWebAddress(change.url)) {
+    enqueue(() => blockTabIfListed(tabId, change.url)).catch(() => {});
+  }
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
