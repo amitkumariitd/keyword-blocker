@@ -18,13 +18,14 @@ Open the popup on any website and click **Block <site>**. It adds the
 site's name (without `www.`) as a keyword and closes the tab.
 
 Tabs already open on a site are closed when you block it, and again when
-a pause on it runs out. Opening the site later shows the blocked page,
-where you can pause it.
+a pause on it runs out. Opening a blocked site later closes that tab
+(a window never closes this way; it gets a new empty tab instead). To
+visit the site, pause its keyword from the popup first.
 
 Some sites (x.com) keep an offline copy of themselves in Chrome and can
 open without asking the network, which Chrome's blocking rules never see.
 The extension also checks every tab whenever its address changes, so
-those pages are blocked too.
+those tabs are closed too.
 
 ## How keywords match
 
@@ -36,10 +37,12 @@ those pages are blocked too.
 ## Files
 
 - `background.js` keeps the list and Chrome's blocking rules in step,
-  and closes open tabs on a site once it is blocked.
-- `popup.*` is the toolbar window; `blocked.*` is the page shown
-  instead of a blocked site.
-- `shared.js` holds the matching and pause rules used by all three.
+  and closes tabs on a blocked site.
+- `popup.*` is the toolbar window.
+- `blocked.*` is an empty page a blocked load lands on; it asks for its
+  tab to be closed.
+- `shared.js` holds the matching and pause rules used by the worker and
+  the popup.
 
 ## Tests
 

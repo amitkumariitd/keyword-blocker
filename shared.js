@@ -1,4 +1,4 @@
-// Rules shared by the background worker, the popup and the blocked page.
+// Rules shared by the background worker and the popup.
 
 // A pause with no end time; it lasts until the user removes it.
 const FOREVER = -1;
@@ -23,8 +23,7 @@ function looksLikeDomain(text) {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(text);
 }
 
-// Every pattern matches the whole address, so the blocked page is handed
-// the full address it replaced and can reopen it after a pause.
+// Every pattern matches the whole address.
 function keywordToRegex(keyword) {
   if (keyword.regex) return `^.*(?:${keyword.text}).*$`;
   if (looksLikeDomain(keyword.text)) {
