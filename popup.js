@@ -154,8 +154,7 @@ function renderMenu(keyword) {
       send({ type: "request", text: keyword.text, action: "pause", minutes });
     }));
   }
-  menu.append(choices, waitPicker(waitMinutes(keyword), (minutes) =>
-    send({ type: "setWait", text: keyword.text, minutes })));
+  menu.append(choices);
   return menu;
 }
 

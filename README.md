@@ -39,8 +39,8 @@ the request is dropped; ask again and wait again. Chrome does not
 notify you, so open the popup when the wait is up.
 
 The wait (none, 1 min or 5 min) is picked under the Add box when you add
-a keyword, and can be changed later in the keyword's pause menu.
-Keywords added before waits existed get 1 min. With none, Accept shows
+a keyword. To change it, remove the keyword and add it again. Keywords
+added before waits existed get 1 min. With none, Accept shows
 as soon as you ask. Ending a pause early takes effect at once.
 
 ## How keywords match

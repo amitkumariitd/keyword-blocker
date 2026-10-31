@@ -204,19 +204,12 @@ async function resumeKeyword({ text }) {
   return { ok: true };
 }
 
-async function setWait({ text, minutes }) {
-  if (!WAIT_CHOICES.includes(minutes)) return { ok: false, error: WAIT_ERROR };
-  const error = await updateKeyword(text, (k) => ({ ...k, waitMinutes: minutes }));
-  return error ? { ok: false, error } : { ok: true };
-}
-
 const handlers = {
   add: addKeyword,
   request: requestChange,
   cancel: cancelRequest,
   accept: acceptRequest,
   resume: resumeKeyword,
-  setWait,
 };
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {

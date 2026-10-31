@@ -125,7 +125,7 @@ button.accept { padding: 2px 10px; font-size: 12px; border-color: var(--success)
 .icon.cancel { color: var(--muted); }
 
 .menu { padding: 0 0 8px; }
-.menu .choices { display: flex; gap: 6px; margin-bottom: 6px; }
+.menu .choices { display: flex; gap: 6px; }
 .wait { display: block; color: var(--muted); font-size: 12px; }
 .times { margin-top: 6px; }
 .wait select {
