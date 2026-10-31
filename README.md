@@ -1,8 +1,7 @@
 # Keyword Blocker
 
-Blocks sites by keyword. Each keyword can be paused for 2 minutes,
-5 minutes, 1 hour, or until you resume it. "Pause all" does the same for
-everything at once.
+Blocks sites by keyword. Each keyword can be paused for 1 or 5 minutes,
+but not at once: see "Pausing and removing take a wait" below.
 
 ## Install
 
@@ -11,6 +10,9 @@ everything at once.
 3. Turn off the old Keyword Blocker, or both will block.
 
 After editing a file, click the reload arrow on the extension's card.
+
+The popup lists keywords A to Z. Type in the search box above the list
+to show only keywords containing that text.
 
 ## Block the site you are on
 
@@ -26,6 +28,19 @@ Some sites (x.com) keep an offline copy of themselves in Chrome and can
 open without asking the network, which Chrome's blocking rules never see.
 The extension also checks every tab whenever its address changes, so
 those tabs are closed too.
+
+## Pausing and removing take a wait
+
+Clicking a pause length or the remove button only starts a request. The
+keyword stays blocked while its wait runs (1 minute unless you change
+it). When the wait is over, an **Accept** button shows for 30 seconds.
+Click it and the pause starts, or the keyword is removed. Miss it and
+the request is dropped; ask again and wait again. Chrome does not
+notify you, so open the popup when the wait is up.
+
+Each keyword's wait is set in its pause menu: none, 1 min or 5 min.
+With none, Accept shows as soon as you ask. Ending a pause early takes
+effect at once.
 
 ## How keywords match
 

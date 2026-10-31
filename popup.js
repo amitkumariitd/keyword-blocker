@@ -4,14 +4,13 @@
 const ICONS = {
   pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>',
   resume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4l12 8-12 8z"/></svg>',
+  cancel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12h12l1-12M9 7V4h6v3"/></svg>',
 };
 
 const PAUSE_CHOICES = [
-  { label: "2 min", minutes: 2 },
+  { label: "1 min", minutes: 1 },
   { label: "5 min", minutes: 5 },
-  { label: "1 hour", minutes: 60 },
-  { label: "Until I resume", minutes: FOREVER },
 ];
 
 const els = {
@@ -20,12 +19,13 @@ const els = {
   regex: document.getElementById("regex"),
   error: document.getElementById("error"),
   currentSite: document.getElementById("current-site"),
-  pauseAll: document.getElementById("pause-all"),
+  search: document.getElementById("search"),
   list: document.getElementById("list"),
   empty: document.getElementById("empty"),
+  noMatch: document.getElementById("no-match"),
 };
 
-let state = { keywords: [], pauseAllUntil: 0 };
+let state = { keywords: [] };
 // The keyword whose pause choices are showing; kept across redraws so the
 // menu stays open when the list changes.
 let openMenu = null;
@@ -61,17 +61,24 @@ function iconButton(icon, title, onClick, className) {
   return b;
 }
 
-function pausedLabel(pausedUntil) {
-  if (pausedUntil === FOREVER) return "Paused";
-  return `${formatLeft(pausedUntil)} left`;
+function countdownText(until, prefix, suffix) {
+  if (until === FOREVER) return "Paused";
+  return prefix + formatLeft(until) + suffix;
 }
 
 // Marks an element as a countdown so the once-a-second tick can update
 // its text without redrawing the buttons around it.
-function showCountdown(el, pausedUntil, prefix = "") {
-  el.dataset.until = pausedUntil;
+function showCountdown(el, until, prefix = "", suffix = "") {
+  el.dataset.until = until;
   el.dataset.prefix = prefix;
-  el.textContent = prefix + pausedLabel(pausedUntil);
+  el.dataset.suffix = suffix;
+  el.textContent = countdownText(until, prefix, suffix);
+}
+
+function pill(className) {
+  const el = document.createElement("span");
+  el.className = `pill ${className}`;
+  return el;
 }
 
 function renderCurrentSite() {
@@ -94,30 +101,54 @@ function renderCurrentSite() {
   }));
 }
 
-function renderPauseAll() {
-  const box = els.pauseAll;
-  box.replaceChildren();
-  const label = document.createElement("span");
-  label.className = "label";
-  box.append(label);
-
-  if (isPaused(state.pauseAllUntil)) {
-    showCountdown(label, state.pauseAllUntil, "Everything paused · ");
-    box.append(button("Resume", () => send({ type: "pauseAll", minutes: 0 })));
-    return;
+// The pill and buttons for a pause or removal that is waiting to be
+// accepted.
+function renderRequest(row, keyword, stage) {
+  const { request } = keyword;
+  const what = request.action === "remove"
+    ? "Remove"
+    : `Pause ${request.minutes} min`;
+  const status = pill(stage);
+  if (stage === "waiting") {
+    showCountdown(status, request.readyAt, `${what} in `);
+    row.append(status);
+  } else {
+    showCountdown(status, request.readyAt + ACCEPT_WINDOW_MS, "", " to accept");
+    row.append(status, button(`Accept`, () =>
+      send({ type: "accept", text: keyword.text }), "accept"));
   }
-  label.textContent = "Pause all";
-  box.append(
-    button("2m", () => send({ type: "pauseAll", minutes: 2 })),
-    button("5m", () => send({ type: "pauseAll", minutes: 5 })),
-    button("1h", () => send({ type: "pauseAll", minutes: 60 })),
-    button("Off", () => send({ type: "pauseAll", minutes: FOREVER })),
-  );
+  row.append(iconButton("cancel", "Cancel request", () =>
+    send({ type: "cancel", text: keyword.text })));
+}
+
+function renderMenu(keyword) {
+  const menu = document.createElement("li");
+  menu.className = "menu";
+  for (const choice of PAUSE_CHOICES) {
+    menu.append(button(choice.label, () => {
+      openMenu = null;
+      send({ type: "request", text: keyword.text, action: "pause", minutes: choice.minutes });
+    }));
+  }
+
+  const wait = document.createElement("label");
+  wait.className = "wait";
+  const select = document.createElement("select");
+  for (const minutes of WAIT_CHOICES) {
+    select.append(new Option(minutes === 0 ? "none" : `${minutes} min`, minutes));
+  }
+  select.value = waitMinutes(keyword);
+  select.addEventListener("change", () =>
+    send({ type: "setWait", text: keyword.text, minutes: Number(select.value) }));
+  wait.append("Wait ", select);
+  menu.append(wait);
+  return menu;
 }
 
 function renderRow(keyword) {
   const items = [];
   const paused = isPaused(keyword.pausedUntil);
+  const stage = requestStage(keyword.request);
 
   const row = document.createElement("li");
   row.className = paused ? "row paused" : "row";
@@ -134,12 +165,17 @@ function renderRow(keyword) {
     row.append(tag);
   }
 
+  if (stage !== "none") {
+    renderRequest(row, keyword, stage);
+    items.push(row);
+    return items;
+  }
+
   if (paused) {
-    const pill = document.createElement("span");
-    pill.className = "pill";
-    showCountdown(pill, keyword.pausedUntil);
-    row.append(pill, iconButton("resume", "Remove pause", () =>
-      send({ type: "pause", text: keyword.text, minutes: 0 })));
+    const status = pill("paused");
+    showCountdown(status, keyword.pausedUntil, "", " left");
+    row.append(status, iconButton("resume", "Remove pause", () =>
+      send({ type: "resume", text: keyword.text })));
   } else {
     const isOpen = openMenu === keyword.text;
     row.append(iconButton("pause", "Pause", () => {
@@ -149,54 +185,56 @@ function renderRow(keyword) {
   }
 
   row.append(iconButton("remove", "Remove keyword", () =>
-    send({ type: "remove", text: keyword.text })));
+    send({ type: "request", text: keyword.text, action: "remove" })));
   items.push(row);
 
-  if (!paused && openMenu === keyword.text) {
-    const menu = document.createElement("li");
-    menu.className = "menu";
-    for (const choice of PAUSE_CHOICES) {
-      menu.append(button(choice.label, () => {
-        openMenu = null;
-        send({ type: "pause", text: keyword.text, minutes: choice.minutes });
-      }));
-    }
-    items.push(menu);
-  }
+  if (!paused && openMenu === keyword.text) items.push(renderMenu(keyword));
   return items;
 }
 
-// Which pauses are in force; the list is redrawn only when this changes.
-function pausedKey() {
-  return [state.pauseAllUntil, ...state.keywords.map((k) => k.pausedUntil)]
-    .map((until) => isPaused(until)).join();
+// Which pauses are in force and where each request stands; the list is
+// redrawn only when this changes.
+function drawKey() {
+  return state.keywords
+    .map((k) => `${isPaused(k.pausedUntil)}:${requestStage(k.request)}`)
+    .join();
 }
 
 let drawnKey = "";
 
+// The keywords to show: those containing the search text, A to Z.
+function shownKeywords() {
+  const query = els.search.value.trim().toLowerCase();
+  return state.keywords
+    .filter((k) => k.text.toLowerCase().includes(query))
+    .sort((a, b) => a.text.localeCompare(b.text));
+}
+
 function render() {
   renderCurrentSite();
-  renderPauseAll();
-  els.list.replaceChildren(...state.keywords.flatMap(renderRow));
+  const shown = shownKeywords();
+  els.list.replaceChildren(...shown.flatMap(renderRow));
   els.empty.hidden = state.keywords.length > 0;
-  drawnKey = pausedKey();
+  els.noMatch.hidden = state.keywords.length === 0 || shown.length > 0;
+  drawnKey = drawKey();
 }
 
 // Moves the countdowns on. Redrawing everything each second would swallow
 // any click that lands mid-redraw, so the buttons are redrawn only when a
-// pause runs out.
+// pause runs out or a request moves on.
 function tick() {
-  if (pausedKey() !== drawnKey) {
+  if (drawKey() !== drawnKey) {
     render();
     return;
   }
   for (const el of document.querySelectorAll("[data-until]")) {
-    el.textContent = el.dataset.prefix + pausedLabel(Number(el.dataset.until));
+    const { until, prefix, suffix } = el.dataset;
+    el.textContent = countdownText(Number(until), prefix, suffix);
   }
 }
 
 async function load() {
-  state = await chrome.storage.local.get({ keywords: [], pauseAllUntil: 0 });
+  state = await chrome.storage.local.get({ keywords: [] });
   render();
 }
 
@@ -220,6 +258,7 @@ els.form.addEventListener("submit", async (event) => {
 });
 
 els.keyword.addEventListener("input", () => showError(""));
+els.search.addEventListener("input", render);
 
 chrome.storage.onChanged.addListener(load);
 setInterval(tick, 1000);

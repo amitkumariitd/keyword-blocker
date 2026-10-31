@@ -67,3 +67,25 @@ test("block this site uses the site name without www", () => {
   assert.strictEqual(s.siteFromUrl("chrome-extension://abc/blocked.html"), "");
   assert.strictEqual(s.siteFromUrl("not a url"), "");
 });
+
+test("a request can be accepted only in the 30 seconds after its wait", () => {
+  const now = 1_000_000;
+  const r = s.requestFor("pause", 5, 2, now);
+  assert.strictEqual(s.requestStage(r, now), "waiting");
+  assert.strictEqual(s.requestStage(r, now + 119_999), "waiting");
+  assert.strictEqual(s.requestStage(r, now + 120_000), "ready");
+  assert.strictEqual(s.requestStage(r, now + 149_999), "ready");
+  assert.strictEqual(s.requestStage(r, now + 150_000), "none");
+  assert.strictEqual(s.requestStage(undefined, now), "none");
+});
+
+test("with no wait, a request can be accepted at once", () => {
+  const now = 1_000_000;
+  assert.strictEqual(s.waitMinutes({ text: "x.com", waitMinutes: 0 }), 0);
+  assert.strictEqual(s.requestStage(s.requestFor("remove", undefined, 0, now), now), "ready");
+});
+
+test("a keyword waits 1 minute unless set otherwise", () => {
+  assert.strictEqual(s.waitMinutes({ text: "x.com" }), 1);
+  assert.strictEqual(s.waitMinutes({ text: "x.com", waitMinutes: 10 }), 10);
+});

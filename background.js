@@ -16,11 +16,10 @@ function enqueue(task) {
 }
 
 async function loadState() {
-  return chrome.storage.local.get({ keywords: [], pauseAllUntil: 0 });
+  return chrome.storage.local.get({ keywords: [] });
 }
 
-function activeKeywords({ keywords, pauseAllUntil }, now) {
-  if (isPaused(pauseAllUntil, now)) return [];
+function activeKeywords({ keywords }, now) {
   return keywords.filter((k) => !isPaused(k.pausedUntil, now));
 }
 
@@ -57,8 +56,8 @@ async function applyRules() {
 
 // Wakes the worker when the soonest timed pause ends. Pauses with no end
 // time never set an alarm.
-async function scheduleNextResume({ keywords, pauseAllUntil }, now) {
-  const ends = [pauseAllUntil, ...keywords.map((k) => k.pausedUntil)]
+async function scheduleNextResume({ keywords }, now) {
+  const ends = keywords.map((k) => k.pausedUntil)
     .filter((t) => t !== FOREVER && t > now);
   if (ends.length === 0) {
     await chrome.alarms.clear(RESUME_ALARM);
@@ -126,6 +125,7 @@ async function addKeyword({ text, regex }) {
     text: regex ? clean : clean.toLowerCase(),
     regex: Boolean(regex),
     pausedUntil: 0,
+    waitMinutes: DEFAULT_WAIT_MINUTES,
   };
 
   const { keywords } = await loadState();
@@ -144,38 +144,77 @@ async function addKeyword({ text, regex }) {
   return { ok: true };
 }
 
-async function removeKeyword({ text }) {
+// Saves a change to one keyword. Returns an error message if the keyword
+// is gone, else "".
+async function updateKeyword(text, change) {
   const { keywords } = await loadState();
+  const keyword = keywords.find((k) => k.text === text);
+  if (!keyword) return "That keyword is no longer in the list.";
   await chrome.storage.local.set({
-    keywords: keywords.filter((k) => k.text !== text),
+    keywords: keywords.map((k) => (k === keyword ? change(k) : k)),
   });
+  return "";
+}
+
+// action: "pause" (with minutes: 1 or 5) or "remove". Starts the wait;
+// nothing changes until the request is accepted. A new request replaces
+// any earlier one.
+async function requestChange({ text, action, minutes }) {
+  const valid = action === "remove" || (action === "pause" && [1, 5].includes(minutes));
+  if (!valid) return { ok: false, error: "Unknown request." };
+  const error = await updateKeyword(text, (k) => ({
+    ...k,
+    request: requestFor(action, minutes, waitMinutes(k)),
+  }));
+  return error ? { ok: false, error } : { ok: true };
+}
+
+async function cancelRequest({ text }) {
+  await updateKeyword(text, ({ request, ...k }) => k);
+  return { ok: true };
+}
+
+async function acceptRequest({ text }) {
+  const { keywords } = await loadState();
+  const keyword = keywords.find((k) => k.text === text);
+  if (!keyword) return { ok: false, error: "That keyword is no longer in the list." };
+  const { request, ...rest } = keyword;
+  const stage = requestStage(request);
+  if (stage === "waiting") return { ok: false, error: "The wait isn't over yet." };
+  if (stage === "none") return { ok: false, error: "Too late. Ask again." };
+
+  const next = request.action === "remove"
+    ? keywords.filter((k) => k !== keyword)
+    : keywords.map((k) => (k === keyword
+      ? { ...rest, pausedUntil: pauseEnd(request.minutes) }
+      : k));
+  await chrome.storage.local.set({ keywords: next });
   await applyRules();
   return { ok: true };
 }
 
-// minutes: 2 or 5 for a timed pause, FOREVER for no end, 0 to resume.
-async function pauseKeyword({ text, minutes }) {
-  const { keywords } = await loadState();
-  const until = pauseEnd(minutes);
-  await chrome.storage.local.set({
-    keywords: keywords.map((k) =>
-      k.text === text ? { ...k, pausedUntil: until } : k),
-  });
+// Ending a pause early blocks again, so it needs no wait.
+async function resumeKeyword({ text }) {
+  await updateKeyword(text, (k) => ({ ...k, pausedUntil: 0 }));
   await applyRules();
   return { ok: true };
 }
 
-async function pauseAll({ minutes }) {
-  await chrome.storage.local.set({ pauseAllUntil: pauseEnd(minutes) });
-  await applyRules();
-  return { ok: true };
+async function setWait({ text, minutes }) {
+  if (!WAIT_CHOICES.includes(minutes)) {
+    return { ok: false, error: "The wait must be none, 1 min or 5 min." };
+  }
+  const error = await updateKeyword(text, (k) => ({ ...k, waitMinutes: minutes }));
+  return error ? { ok: false, error } : { ok: true };
 }
 
 const handlers = {
   add: addKeyword,
-  remove: removeKeyword,
-  pause: pauseKeyword,
-  pauseAll,
+  request: requestChange,
+  cancel: cancelRequest,
+  accept: acceptRequest,
+  resume: resumeKeyword,
+  setWait,
 };
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -216,4 +255,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // Pauses may have ended while Chrome was closed.
 chrome.runtime.onStartup.addListener(() => enqueue(applyRules));
-chrome.runtime.onInstalled.addListener(() => enqueue(applyRules));
+chrome.runtime.onInstalled.addListener(() => enqueue(async () => {
+  // Left over from the removed "Pause all".
+  await chrome.storage.local.remove("pauseAllUntil");
+  await applyRules();
+}));

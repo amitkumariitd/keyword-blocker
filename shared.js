@@ -13,6 +13,30 @@ function pauseEnd(minutes, now = Date.now()) {
   return now + minutes * 60000;
 }
 
+// Pausing or removing a keyword is a request first. It can be accepted only
+// once the keyword's wait has passed, and only for 30 seconds after that;
+// a request not accepted in time has to be made again.
+const DEFAULT_WAIT_MINUTES = 1;
+const WAIT_CHOICES = [0, 1, 5];
+const ACCEPT_WINDOW_MS = 30000;
+
+function waitMinutes(keyword) {
+  return keyword.waitMinutes ?? DEFAULT_WAIT_MINUTES;
+}
+
+function requestFor(action, minutes, wait, now = Date.now()) {
+  return { action, minutes, readyAt: now + wait * 60000 };
+}
+
+// "waiting" until the wait is over, "ready" for the 30 seconds after it,
+// and "none" when there is no request or it ran out unaccepted.
+function requestStage(request, now = Date.now()) {
+  if (!request) return "none";
+  if (now < request.readyAt) return "waiting";
+  if (now < request.readyAt + ACCEPT_WINDOW_MS) return "ready";
+  return "none";
+}
+
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -60,6 +84,7 @@ function formatLeft(pausedUntil, now = Date.now()) {
 if (typeof module !== "undefined") {
   module.exports = {
     FOREVER, isPaused, pauseEnd, looksLikeDomain, keywordToRegex,
-    siteFromUrl, formatLeft,
+    siteFromUrl, formatLeft, DEFAULT_WAIT_MINUTES, ACCEPT_WINDOW_MS,
+    WAIT_CHOICES, waitMinutes, requestFor, requestStage,
   };
 }
