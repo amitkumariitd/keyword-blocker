@@ -1,7 +1,8 @@
 # Keyword Blocker
 
-Blocks sites by keyword. Each keyword can be paused for 1 or 5 minutes,
-but not at once: see "Pausing and removing take a wait" below.
+Blocks sites by keyword. Each keyword can be paused for 2 minutes,
+5 minutes, 1 hour, or until you resume it, but only after a wait you pick
+when adding it: see "Pausing and removing take a wait" below.
 
 ## Install
 
@@ -31,16 +32,16 @@ those tabs are closed too.
 
 ## Pausing and removing take a wait
 
-Clicking a pause length or the remove button only starts a request. The
-keyword stays blocked while its wait runs (1 minute unless you change
-it). When the wait is over, an **Accept** button shows for 30 seconds.
+Picking a pause length, or clicking remove, only starts a request. The keyword
+stays blocked while its wait runs. When the wait is over, an **Accept** button shows for 30 seconds.
 Click it and the pause starts, or the keyword is removed. Miss it and
 the request is dropped; ask again and wait again. Chrome does not
 notify you, so open the popup when the wait is up.
 
-Each keyword's wait is set in its pause menu: none, 1 min or 5 min.
-With none, Accept shows as soon as you ask. Ending a pause early takes
-effect at once.
+The wait (none, 1 min or 5 min) is picked under the Add box when you add
+a keyword, and can be changed later in the keyword's pause menu.
+Keywords added before waits existed get 1 min. With none, Accept shows
+as soon as you ask. Ending a pause early takes effect at once.
 
 ## How keywords match
 

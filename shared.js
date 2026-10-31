@@ -16,8 +16,11 @@ function pauseEnd(minutes, now = Date.now()) {
 // Pausing or removing a keyword is a request first. It can be accepted only
 // once the keyword's wait has passed, and only for 30 seconds after that;
 // a request not accepted in time has to be made again.
+// Each keyword's wait is picked when it is added and can be changed later.
+// The pause length is picked when pausing.
 const DEFAULT_WAIT_MINUTES = 1;
 const WAIT_CHOICES = [0, 1, 5];
+const PAUSE_CHOICES = [2, 5, 60, FOREVER];
 const ACCEPT_WINDOW_MS = 30000;
 
 function waitMinutes(keyword) {
@@ -85,6 +88,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     FOREVER, isPaused, pauseEnd, looksLikeDomain, keywordToRegex,
     siteFromUrl, formatLeft, DEFAULT_WAIT_MINUTES, ACCEPT_WINDOW_MS,
-    WAIT_CHOICES, waitMinutes, requestFor, requestStage,
+    WAIT_CHOICES, PAUSE_CHOICES, waitMinutes, requestFor, requestStage,
   };
 }

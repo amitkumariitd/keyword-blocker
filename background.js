@@ -118,14 +118,17 @@ async function closeOpenTabs(active) {
   await closeTabs(tabs.filter((tab) => keywordBlocking(active, tab.url)));
 }
 
-async function addKeyword({ text, regex }) {
+const WAIT_ERROR = "The wait must be none, 1 min or 5 min.";
+
+async function addKeyword({ text, regex, waitMinutes: wait = DEFAULT_WAIT_MINUTES }) {
   const clean = (text || "").trim();
   if (!clean) return { ok: false, error: "Type a keyword first." };
+  if (!WAIT_CHOICES.includes(wait)) return { ok: false, error: WAIT_ERROR };
   const keyword = {
     text: regex ? clean : clean.toLowerCase(),
     regex: Boolean(regex),
     pausedUntil: 0,
-    waitMinutes: DEFAULT_WAIT_MINUTES,
+    waitMinutes: wait,
   };
 
   const { keywords } = await loadState();
@@ -156,11 +159,12 @@ async function updateKeyword(text, change) {
   return "";
 }
 
-// action: "pause" (with minutes: 1 or 5) or "remove". Starts the wait;
-// nothing changes until the request is accepted. A new request replaces
-// any earlier one.
+// action: "pause" (with minutes from PAUSE_CHOICES) or "remove". Starts
+// the wait; nothing changes until the request is accepted. A new request
+// replaces any earlier one.
 async function requestChange({ text, action, minutes }) {
-  const valid = action === "remove" || (action === "pause" && [1, 5].includes(minutes));
+  const valid = action === "remove"
+    || (action === "pause" && PAUSE_CHOICES.includes(minutes));
   if (!valid) return { ok: false, error: "Unknown request." };
   const error = await updateKeyword(text, (k) => ({
     ...k,
@@ -201,9 +205,7 @@ async function resumeKeyword({ text }) {
 }
 
 async function setWait({ text, minutes }) {
-  if (!WAIT_CHOICES.includes(minutes)) {
-    return { ok: false, error: "The wait must be none, 1 min or 5 min." };
-  }
+  if (!WAIT_CHOICES.includes(minutes)) return { ok: false, error: WAIT_ERROR };
   const error = await updateKeyword(text, (k) => ({ ...k, waitMinutes: minutes }));
   return error ? { ok: false, error } : { ok: true };
 }

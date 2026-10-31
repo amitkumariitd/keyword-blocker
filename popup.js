@@ -8,15 +8,11 @@ const ICONS = {
   remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12h12l1-12M9 7V4h6v3"/></svg>',
 };
 
-const PAUSE_CHOICES = [
-  { label: "1 min", minutes: 1 },
-  { label: "5 min", minutes: 5 },
-];
-
 const els = {
   form: document.getElementById("add-form"),
   keyword: document.getElementById("keyword"),
   regex: document.getElementById("regex"),
+  times: document.getElementById("times"),
   error: document.getElementById("error"),
   currentSite: document.getElementById("current-site"),
   search: document.getElementById("search"),
@@ -75,6 +71,28 @@ function showCountdown(el, until, prefix = "", suffix = "") {
   el.textContent = countdownText(until, prefix, suffix);
 }
 
+function pauseLabel(minutes) {
+  if (minutes === FOREVER) return "Until I resume";
+  return minutes === 60 ? "1 hour" : `${minutes} min`;
+}
+
+// A "Wait [none / 1 min / 5 min]" drop-down.
+function waitPicker(value, onChange) {
+  const box = document.createElement("label");
+  box.className = "wait";
+  const select = document.createElement("select");
+  for (const minutes of WAIT_CHOICES) {
+    select.append(new Option(minutes === 0 ? "none" : `${minutes} min`, minutes));
+  }
+  select.value = value;
+  select.addEventListener("change", () => onChange(Number(select.value)));
+  box.append("Wait before pausing or removing ", select);
+  return box;
+}
+
+// The wait a keyword gets when it is added.
+let newWait = DEFAULT_WAIT_MINUTES;
+
 function pill(className) {
   const el = document.createElement("span");
   el.className = `pill ${className}`;
@@ -95,7 +113,9 @@ function renderCurrentSite() {
     return;
   }
   box.replaceChildren(button(`Block ${currentSite}`, async () => {
-    const result = await send({ type: "add", text: currentSite, regex: false });
+    const result = await send({
+      type: "add", text: currentSite, regex: false, waitMinutes: newWait,
+    });
     // The tab behind the popup has just been closed.
     if (result && result.ok) window.close();
   }));
@@ -107,7 +127,9 @@ function renderRequest(row, keyword, stage) {
   const { request } = keyword;
   const what = request.action === "remove"
     ? "Remove"
-    : `Pause ${request.minutes} min`;
+    : request.minutes === FOREVER
+      ? "Pause until resumed"
+      : `Pause ${pauseLabel(request.minutes)}`;
   const status = pill(stage);
   if (stage === "waiting") {
     showCountdown(status, request.readyAt, `${what} in `);
@@ -124,24 +146,16 @@ function renderRequest(row, keyword, stage) {
 function renderMenu(keyword) {
   const menu = document.createElement("li");
   menu.className = "menu";
-  for (const choice of PAUSE_CHOICES) {
-    menu.append(button(choice.label, () => {
+  const choices = document.createElement("div");
+  choices.className = "choices";
+  for (const minutes of PAUSE_CHOICES) {
+    choices.append(button(pauseLabel(minutes), () => {
       openMenu = null;
-      send({ type: "request", text: keyword.text, action: "pause", minutes: choice.minutes });
+      send({ type: "request", text: keyword.text, action: "pause", minutes });
     }));
   }
-
-  const wait = document.createElement("label");
-  wait.className = "wait";
-  const select = document.createElement("select");
-  for (const minutes of WAIT_CHOICES) {
-    select.append(new Option(minutes === 0 ? "none" : `${minutes} min`, minutes));
-  }
-  select.value = waitMinutes(keyword);
-  select.addEventListener("change", () =>
-    send({ type: "setWait", text: keyword.text, minutes: Number(select.value) }));
-  wait.append("Wait ", select);
-  menu.append(wait);
+  menu.append(choices, waitPicker(waitMinutes(keyword), (minutes) =>
+    send({ type: "setWait", text: keyword.text, minutes })));
   return menu;
 }
 
@@ -250,6 +264,7 @@ els.form.addEventListener("submit", async (event) => {
     type: "add",
     text: els.keyword.value,
     regex: els.regex.checked,
+    waitMinutes: newWait,
   });
   if (result && result.ok) {
     els.keyword.value = "";
@@ -262,6 +277,7 @@ els.search.addEventListener("input", render);
 
 chrome.storage.onChanged.addListener(load);
 setInterval(tick, 1000);
+els.times.append(waitPicker(newWait, (minutes) => { newWait = minutes; }));
 load();
 loadCurrentSite();
 els.keyword.focus();
