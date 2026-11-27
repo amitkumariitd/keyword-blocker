@@ -4,7 +4,6 @@
 const ICONS = {
   pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg>',
   resume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4l12 8-12 8z"/></svg>',
-  cancel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   remove: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12h12l1-12M9 7V4h6v3"/></svg>',
 };
 
@@ -12,7 +11,6 @@ const els = {
   form: document.getElementById("add-form"),
   keyword: document.getElementById("keyword"),
   regex: document.getElementById("regex"),
-  times: document.getElementById("times"),
   error: document.getElementById("error"),
   currentSite: document.getElementById("current-site"),
   search: document.getElementById("search"),
@@ -76,23 +74,6 @@ function pauseLabel(minutes) {
   return minutes === 60 ? "1 hour" : `${minutes} min`;
 }
 
-// A "Wait [none / 1 min / 5 min]" drop-down.
-function waitPicker(value, onChange) {
-  const box = document.createElement("label");
-  box.className = "wait";
-  const select = document.createElement("select");
-  for (const minutes of WAIT_CHOICES) {
-    select.append(new Option(minutes === 0 ? "none" : `${minutes} min`, minutes));
-  }
-  select.value = value;
-  select.addEventListener("change", () => onChange(Number(select.value)));
-  box.append("Wait before pausing or removing ", select);
-  return box;
-}
-
-// The wait a keyword gets when it is added.
-let newWait = DEFAULT_WAIT_MINUTES;
-
 function pill(className) {
   const el = document.createElement("span");
   el.className = `pill ${className}`;
@@ -114,33 +95,11 @@ function renderCurrentSite() {
   }
   box.replaceChildren(button(`Block ${currentSite}`, async () => {
     const result = await send({
-      type: "add", text: currentSite, regex: false, waitMinutes: newWait,
+      type: "add", text: currentSite, regex: false,
     });
     // The tab behind the popup has just been closed.
     if (result && result.ok) window.close();
   }));
-}
-
-// The pill and buttons for a pause or removal that is waiting to be
-// accepted.
-function renderRequest(row, keyword, stage) {
-  const { request } = keyword;
-  const what = request.action === "remove"
-    ? "Remove"
-    : request.minutes === FOREVER
-      ? "Pause until resumed"
-      : `Pause ${pauseLabel(request.minutes)}`;
-  const status = pill(stage);
-  if (stage === "waiting") {
-    showCountdown(status, request.readyAt, `${what} in `);
-    row.append(status);
-  } else {
-    showCountdown(status, request.readyAt + ACCEPT_WINDOW_MS, "", " to accept");
-    row.append(status, button(`Accept`, () =>
-      send({ type: "accept", text: keyword.text }), "accept"));
-  }
-  row.append(iconButton("cancel", "Cancel request", () =>
-    send({ type: "cancel", text: keyword.text })));
 }
 
 function renderMenu(keyword) {
@@ -151,7 +110,7 @@ function renderMenu(keyword) {
   for (const minutes of PAUSE_CHOICES) {
     choices.append(button(pauseLabel(minutes), () => {
       openMenu = null;
-      send({ type: "request", text: keyword.text, action: "pause", minutes });
+      send({ type: "pause", text: keyword.text, minutes });
     }));
   }
   menu.append(choices);
@@ -161,7 +120,6 @@ function renderMenu(keyword) {
 function renderRow(keyword) {
   const items = [];
   const paused = isPaused(keyword.pausedUntil);
-  const stage = requestStage(keyword.request);
 
   const row = document.createElement("li");
   row.className = paused ? "row paused" : "row";
@@ -178,12 +136,6 @@ function renderRow(keyword) {
     row.append(tag);
   }
 
-  if (stage !== "none") {
-    renderRequest(row, keyword, stage);
-    items.push(row);
-    return items;
-  }
-
   if (paused) {
     const status = pill("paused");
     showCountdown(status, keyword.pausedUntil, "", " left");
@@ -198,19 +150,16 @@ function renderRow(keyword) {
   }
 
   row.append(iconButton("remove", "Remove keyword", () =>
-    send({ type: "request", text: keyword.text, action: "remove" })));
+    send({ type: "remove", text: keyword.text })));
   items.push(row);
 
   if (!paused && openMenu === keyword.text) items.push(renderMenu(keyword));
   return items;
 }
 
-// Which pauses are in force and where each request stands; the list is
-// redrawn only when this changes.
+// Which pauses are in force; the list is redrawn only when this changes.
 function drawKey() {
-  return state.keywords
-    .map((k) => `${isPaused(k.pausedUntil)}:${requestStage(k.request)}`)
-    .join();
+  return state.keywords.map((k) => isPaused(k.pausedUntil)).join();
 }
 
 let drawnKey = "";
@@ -234,7 +183,7 @@ function render() {
 
 // Moves the countdowns on. Redrawing everything each second would swallow
 // any click that lands mid-redraw, so the buttons are redrawn only when a
-// pause runs out or a request moves on.
+// pause runs out.
 function tick() {
   if (drawKey() !== drawnKey) {
     render();
@@ -263,7 +212,6 @@ els.form.addEventListener("submit", async (event) => {
     type: "add",
     text: els.keyword.value,
     regex: els.regex.checked,
-    waitMinutes: newWait,
   });
   if (result && result.ok) {
     els.keyword.value = "";
@@ -276,7 +224,6 @@ els.search.addEventListener("input", render);
 
 chrome.storage.onChanged.addListener(load);
 setInterval(tick, 1000);
-els.times.append(waitPicker(newWait, (minutes) => { newWait = minutes; }));
 load();
 loadCurrentSite();
 els.keyword.focus();
