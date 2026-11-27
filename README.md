@@ -1,8 +1,8 @@
 # Keyword Blocker
 
 Blocks sites by keyword. Each keyword can be paused for 2 minutes,
-5 minutes, 1 hour, or until you resume it, but only after a wait you pick
-when adding it: see "Pausing and removing take a wait" below.
+5 minutes, 1 hour, or until you resume it. Pausing and removing take
+effect as soon as you click.
 
 ## Install
 
@@ -29,19 +29,6 @@ Some sites (x.com) keep an offline copy of themselves in Chrome and can
 open without asking the network, which Chrome's blocking rules never see.
 The extension also checks every tab whenever its address changes, so
 those tabs are closed too.
-
-## Pausing and removing take a wait
-
-Picking a pause length, or clicking remove, only starts a request. The keyword
-stays blocked while its wait runs. When the wait is over, an **Accept** button shows for 30 seconds.
-Click it and the pause starts, or the keyword is removed. Miss it and
-the request is dropped; ask again and wait again. Chrome does not
-notify you, so open the popup when the wait is up.
-
-The wait (none, 1 min or 5 min) is picked under the Add box when you add
-a keyword. To change it, remove the keyword and add it again. Keywords
-added before waits existed get 1 min. With none, Accept shows
-as soon as you ask. Ending a pause early takes effect at once.
 
 ## How keywords match
 

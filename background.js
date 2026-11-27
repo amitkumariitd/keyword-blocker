@@ -118,17 +118,13 @@ async function closeOpenTabs(active) {
   await closeTabs(tabs.filter((tab) => keywordBlocking(active, tab.url)));
 }
 
-const WAIT_ERROR = "The wait must be none, 1 min or 5 min.";
-
-async function addKeyword({ text, regex, waitMinutes: wait = DEFAULT_WAIT_MINUTES }) {
+async function addKeyword({ text, regex }) {
   const clean = (text || "").trim();
   if (!clean) return { ok: false, error: "Type a keyword first." };
-  if (!WAIT_CHOICES.includes(wait)) return { ok: false, error: WAIT_ERROR };
   const keyword = {
     text: regex ? clean : clean.toLowerCase(),
     regex: Boolean(regex),
     pausedUntil: 0,
-    waitMinutes: wait,
   };
 
   const { keywords } = await loadState();
@@ -159,45 +155,21 @@ async function updateKeyword(text, change) {
   return "";
 }
 
-// action: "pause" (with minutes from PAUSE_CHOICES) or "remove". Starts
-// the wait; nothing changes until the request is accepted. A new request
-// replaces any earlier one.
-async function requestChange({ text, action, minutes }) {
-  const valid = action === "remove"
-    || (action === "pause" && PAUSE_CHOICES.includes(minutes));
-  if (!valid) return { ok: false, error: "Unknown request." };
-  const error = await updateKeyword(text, (k) => ({
-    ...k,
-    request: requestFor(action, minutes, waitMinutes(k)),
-  }));
-  return error ? { ok: false, error } : { ok: true };
-}
-
-async function cancelRequest({ text }) {
-  await updateKeyword(text, ({ request, ...k }) => k);
-  return { ok: true };
-}
-
-async function acceptRequest({ text }) {
-  const { keywords } = await loadState();
-  const keyword = keywords.find((k) => k.text === text);
-  if (!keyword) return { ok: false, error: "That keyword is no longer in the list." };
-  const { request, ...rest } = keyword;
-  const stage = requestStage(request);
-  if (stage === "waiting") return { ok: false, error: "The wait isn't over yet." };
-  if (stage === "none") return { ok: false, error: "Too late. Ask again." };
-
-  const next = request.action === "remove"
-    ? keywords.filter((k) => k !== keyword)
-    : keywords.map((k) => (k === keyword
-      ? { ...rest, pausedUntil: pauseEnd(request.minutes) }
-      : k));
-  await chrome.storage.local.set({ keywords: next });
+async function pauseKeyword({ text, minutes }) {
+  if (!PAUSE_CHOICES.includes(minutes)) return { ok: false, error: "Unknown pause length." };
+  const error = await updateKeyword(text, (k) => ({ ...k, pausedUntil: pauseEnd(minutes) }));
+  if (error) return { ok: false, error };
   await applyRules();
   return { ok: true };
 }
 
-// Ending a pause early blocks again, so it needs no wait.
+async function removeKeyword({ text }) {
+  const { keywords } = await loadState();
+  await chrome.storage.local.set({ keywords: keywords.filter((k) => k.text !== text) });
+  await applyRules();
+  return { ok: true };
+}
+
 async function resumeKeyword({ text }) {
   await updateKeyword(text, (k) => ({ ...k, pausedUntil: 0 }));
   await applyRules();
@@ -206,9 +178,8 @@ async function resumeKeyword({ text }) {
 
 const handlers = {
   add: addKeyword,
-  request: requestChange,
-  cancel: cancelRequest,
-  accept: acceptRequest,
+  pause: pauseKeyword,
+  remove: removeKeyword,
   resume: resumeKeyword,
 };
 
@@ -253,5 +224,10 @@ chrome.runtime.onStartup.addListener(() => enqueue(applyRules));
 chrome.runtime.onInstalled.addListener(() => enqueue(async () => {
   // Left over from the removed "Pause all".
   await chrome.storage.local.remove("pauseAllUntil");
+  // Left over from the removed wait before pausing or removing.
+  const { keywords } = await loadState();
+  await chrome.storage.local.set({
+    keywords: keywords.map(({ request, waitMinutes, ...k }) => k),
+  });
   await applyRules();
 }));
